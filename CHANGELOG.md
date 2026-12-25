@@ -1,5 +1,8 @@
 # VecTools changelog
 
+## 0.8.6 (2026-12-26)
+- Fix: the print 3MF no longer embeds colours. Bambu Studio discards the filament slots of a 3MF that also carries colour data, so everything landed on one filament. Body is slot 1, plate is slot 2.
+
 ## 0.8.5 (2026-12-25)
 - Print 3MF: the parts come with their filament slot set (body = 1, plate = 2) through `Metadata/model_settings.config`, and the plate mesh is welded (shared vertices). Bambu Studio still shows its notice for 3MF files made by other apps.
 - Strut brush: **Stroke smooth** slider, applied live to the strokes already drawn. The raw stroke is saved in the project.

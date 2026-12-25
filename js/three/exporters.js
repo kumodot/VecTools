@@ -214,8 +214,8 @@ export function toPLYBinary(positions, indices, normals) {
  * Implemented here to stay dependency-free; the caller zips the returned
  * files (e.g. with fflate.zipSync).
  *
- * @param {Array<{name: string, positions: Float32Array, indices: Uint32Array|null, color?: string}>} parts
- *   color: '#rrggbb' display colour hint (basematerials), optional.
+ * @param {Array<{name: string, positions: Float32Array, indices: Uint32Array|null, extruder?: number}>} parts
+ *   extruder: filament slot, 1-based (default: part order).
  * @param {string} [title='VecTools']  name of the assembled object
  * @returns {Object<string, Uint8Array>}  { '[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model' }
  */
@@ -233,16 +233,12 @@ export function to3MF(parts, title = 'VecTools') {
   chunks.push('<?xml version="1.0" encoding="UTF-8"?>\n');
   chunks.push('<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n');
   chunks.push(` <metadata name="Title">${esc(title)}</metadata>\n <metadata name="Application">VecTools</metadata>\n <resources>\n`);
-  chunks.push('  <basematerials id="1">\n');
-  parts.forEach((p) => {
-    const c = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toUpperCase() + 'FF' : '#C0C0C0FF';
-    chunks.push(`   <base name="${esc(p.name)}" displaycolor="${c}"/>\n`);
-  });
-  chunks.push('  </basematerials>\n');
+  // No colours on purpose: when a 3MF from another app carries colour data, Bambu Studio drops the
+  // filament slots in model_settings.config and asks to map the colours instead.
   parts.forEach((p, pi) => {
     const id = 2 + pi;
     const { triCount, idx } = triangleView(p.positions, p.indices);
-    chunks.push(`  <object id="${id}" name="${esc(p.name)}" type="model" pid="1" pindex="${pi}">\n   <mesh>\n    <vertices>\n`);
+    chunks.push(`  <object id="${id}" name="${esc(p.name)}" type="model">\n   <mesh>\n    <vertices>\n`);
     const pos = p.positions, nv = (pos.length / 3) | 0;
     // soup meshes reference every vertex; indexed meshes reference their own table
     const vlines = new Array(nv);
