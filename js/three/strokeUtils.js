@@ -4,7 +4,7 @@
  * up with few, evenly spaced points.
  *
  * Pipeline (`cleanStroke`): RDP (removes wobble, keeps corners) -> resample at
- * a fixed spacing -> Chaikin (open, endpoints pinned) -> RDP again to drop the
+ * a fixed spacing -> averaging (open, endpoints pinned) -> RDP again to drop the
  * redundant points the smoothing produced. All in the stroke's own units.
  *
  * Pure functions, no dependencies. Points are flat arrays [x0, y0, x1, y1, ...].
@@ -81,11 +81,22 @@ export function chaikinOpen(pts, iterations) {
   return cur;
 }
 
+/** Repeated 1-2-1 averaging on an evenly spaced open polyline, endpoints pinned. */
+export function relaxOpen(pts, passes) {
+  let cur = Array.from(pts);
+  for (let k = 0; k < passes; k++) {
+    const out = cur.slice();
+    for (let i = 2; i < cur.length - 2; i++) out[i] = (cur[i - 2] + 2 * cur[i] + cur[i + 2]) / 4;
+    cur = out;
+  }
+  return cur;
+}
+
 /**
  * Full clean-up for a brush stroke.
  * @param {number[]} pts  raw open polyline
  * @param {number} width  brush width in the same units (drives all tolerances)
- * @param {{smooth?: number}} [o]  smooth: Chaikin passes (default 2)
+ * @param {{smooth?: number}} [o]  smooth: 0..5 strength (default 2)
  * @returns {number[]}
  */
 export function cleanStroke(pts, width, o = {}) {
@@ -93,7 +104,7 @@ export function cleanStroke(pts, width, o = {}) {
   if (pts.length < 4) return Array.from(pts);
   let p = rdpOpen(pts, w * 0.25);          // jitter goes, corners stay
   p = resampleOpen(p, w * 0.6);            // even spacing, few points
-  p = chaikinOpen(p, o.smooth ?? 2);       // round the corners a bit
+  p = relaxOpen(p, (o.smooth ?? 2) * 4);   // round the turns, radius grows with `smooth`
   p = rdpOpen(p, w * 0.08);                // drop the points the smoothing made redundant
   return p;
 }

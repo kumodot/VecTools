@@ -5,6 +5,8 @@
  * Marcelo Souza / Kumodot.art - 2026 // @Msouza3d
  *
  * CHANGELOG
+ *  0.8.5  3MF: body on filament 1, plate on filament 2, plate mesh welded.
+ *         Stroke smooth slider for hand-drawn struts (live).
  *  0.8.4  Render > Backdrop: soft bluish gradient behind the scene (checkbox,
  *         like Floor grid) so dark plates read against the background.
  *  0.8.3  Strut brush strokes are cleaned on release (RDP, resample, Chaikin):
@@ -56,10 +58,10 @@
  *         three profiles, realtime raymarch preview, marching-cubes bake,
  *         STL/OBJ/PLY export).
  */
-import { TraceApp } from './appTrace.js?v=0.8.4';
-import { App3D } from './app3d.js?v=0.8.4';
+import { TraceApp } from './appTrace.js?v=0.8.5';
+import { App3D } from './app3d.js?v=0.8.5';
 
-export const APP_VERSION = '0.8.4';
+export const APP_VERSION = '0.8.5';
 export const PROJECT_EXT = '.vtools';
 export const APP_NAME = 'VecTools';
 

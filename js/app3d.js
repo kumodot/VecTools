@@ -14,12 +14,12 @@
  * (`_frame()`), so the baked body and the plate line up exactly and can be
  * exported as two separate parts for two-colour printing.
  */
-import * as UI from './ui.js?v=0.8.4';
-import { Viewer, MATERIAL_PRESETS } from './three/viewer.js?v=0.8.4';
-import { buildShapes, buildExtrudeGeometry } from './three/extrude.js?v=0.8.4';
-import { toSTLBinary, toOBJ, toPLYBinary, to3MF } from './three/exporters.js?v=0.8.4';
-import { buildPlateGeometry, geometryArrays } from './three/plateGeometry.js?v=0.8.4';
-import { cleanStroke } from './three/strokeUtils.js?v=0.8.4';
+import * as UI from './ui.js?v=0.8.5';
+import { Viewer, MATERIAL_PRESETS } from './three/viewer.js?v=0.8.5';
+import { buildShapes, buildExtrudeGeometry } from './three/extrude.js?v=0.8.5';
+import { toSTLBinary, toOBJ, toPLYBinary, to3MF } from './three/exporters.js?v=0.8.5';
+import { buildPlateGeometry, geometryArrays } from './three/plateGeometry.js?v=0.8.5';
+import { cleanStroke } from './three/strokeUtils.js?v=0.8.5';
 import { zipSync } from 'three/addons/libs/fflate.module.js';
 
 const TARGET_SIZE = 100;
@@ -30,7 +30,7 @@ export class App3D {
     this.els = els;
     this.setStatus = els.setStatus;
     this.viewer = new Viewer(els.canvas);
-    this.worker = new Worker(new URL('./three/meshWorker.js?v=0.8.4', import.meta.url), { type: 'module' });
+    this.worker = new Worker(new URL('./three/meshWorker.js?v=0.8.5', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e) => this._onWorker(e.data);
     this.worker.onerror = (e) => this.setStatus('Mesh worker error: ' + e.message, 'err');
     this.reqId = 0;
@@ -56,7 +56,7 @@ export class App3D {
       bakeRes: 512, smoothIter: 3, minIslandPct: 0,
       // print plate (world units), a separate part behind the body
       plateOn: false, plateShape: 'contour', plateMargin: 4, plateBridge: 0, plateCorner: 5,
-      plateFill: false, plateMinHole: 2, plateConnect: true, plateStrut: 3, plateLinkMax: 14, plateLinkGap: 12, plateBrush: 3, plateStrokes: [], plateThick: 2, plateEmbed: 0.3, plateBevel: 0, plateColor: '#3a3f47',
+      plateFill: false, plateMinHole: 2, plateConnect: true, plateStrut: 3, plateLinkMax: 14, plateLinkGap: 12, plateBrush: 3, plateSmooth: 2, plateStrokes: [], plateThick: 2, plateEmbed: 0.3, plateBevel: 0, plateColor: '#3a3f47',
       // environment
       hdr: '', hdrBackground: false, hdrBlur: 0, envRotation: 0, envSpin: false, envSpinSpeed: 20, envIntensity: 1, exposure: 1,
       // material
@@ -153,6 +153,7 @@ export class App3D {
     this.rowPlateLinkGap = UI.slider(g, st, 'plateLinkGap', { label: 'Link spacing', min: 2, max: 60, step: 0.5, onChange: pl, title: 'Minimum distance between struts along one shared edge. Lower = more contact points.' });
     // hand-drawn struts: draw on the plate plane in the viewport
     this.rowPlateBrush = UI.slider(g, st, 'plateBrush', { label: 'Brush width', min: 0.5, max: 20, step: 0.1, title: 'Width of hand-drawn struts (left button) and cuts (right button).' });
+    this.rowPlateSmooth = UI.slider(g, st, 'plateSmooth', { label: 'Stroke smooth', min: 0, max: 5, step: 1, onChange: () => this._resmoothStrokes(), title: 'Smoothing of hand-drawn struts and cuts. Applies live to the strokes already drawn. 0 = straight segments.' });
     this.drawBtns = UI.buttons(g, [
       { label: 'Draw struts', onClick: () => this.setDrawMode(!this.drawMode), title: 'Draw on the plate in the viewport: left button adds a strut, right button cuts the plate. Esc exits. Orbit is paused while drawing.' },
       { label: 'Undo', onClick: () => this.undoStroke() },
@@ -397,7 +398,7 @@ export class App3D {
     const st = this.state, on = st.plateOn;
     const contour = st.plateShape === 'contour', box = st.plateShape === 'box';
     const dis = (row, d) => { if (row && typeof row.setDisabled === 'function') row.setDisabled(d); };
-    const rows = [this.rowPlateShape, this.rowPlateMargin, this.rowPlateBridge, this.rowPlateCorner, this.rowPlateFill, this.rowPlateMinHole, this.rowPlateConnect, this.rowPlateStrut, this.rowPlateLinkMax, this.rowPlateLinkGap, this.rowPlateBrush];
+    const rows = [this.rowPlateShape, this.rowPlateMargin, this.rowPlateBridge, this.rowPlateCorner, this.rowPlateFill, this.rowPlateMinHole, this.rowPlateConnect, this.rowPlateStrut, this.rowPlateLinkMax, this.rowPlateLinkGap, this.rowPlateBrush, this.rowPlateSmooth];
     for (const r of rows) dis(r, !on);
     if (on) {
       dis(this.rowPlateBridge, !contour);
@@ -479,7 +480,8 @@ export class App3D {
       if (!this._liveStroke) return;
       const st = this._liveStroke; this._liveStroke = null;
       // few, evenly spaced, smoothed points: no pointer jitter in the strut
-      st.pts = cleanStroke(st.pts, st.width);
+      st.raw = st.pts; // kept so Stroke smooth can be changed later
+      st.pts = cleanStroke(st.raw, st.width, { smooth: this.state.plateSmooth });
       this.state.plateStrokes.push(st);
       this._refreshStrokeOverlay();
       this._requestPlate();
@@ -491,6 +493,15 @@ export class App3D {
       if (e.key === 'Escape') this.setDrawMode(false);
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undoStroke(); }
     });
+  }
+
+  /** Re-run the clean-up on every stroke that still has its raw points. */
+  _resmoothStrokes() {
+    let any = false;
+    for (const st of this.state.plateStrokes) if (st.raw) { st.pts = cleanStroke(st.raw, st.width, { smooth: this.state.plateSmooth }); any = true; }
+    if (!any) return;
+    this._refreshStrokeOverlay();
+    this.rebuildPlate();
   }
 
   undoStroke() {
@@ -835,7 +846,7 @@ export class App3D {
     if (!obj) return;
     UI.applyState(this.state, obj);
     this._applyProfile();
-    this.state.plateStrokes = (obj && Array.isArray(obj.plateStrokes)) ? obj.plateStrokes.map((s) => ({ pts: Array.from(s.pts || []), width: s.width, mode: s.mode || 'add' })) : [];
+    this.state.plateStrokes = (obj && Array.isArray(obj.plateStrokes)) ? obj.plateStrokes.map((s) => ({ pts: Array.from(s.pts || []), raw: Array.isArray(s.raw) ? s.raw.slice() : undefined, width: s.width, mode: s.mode || 'add' })) : [];
     this._applyPlateRows();
     this.viewer.setPlateColor(this.state.plateColor);
     this._applyEnvironment();
@@ -907,8 +918,8 @@ export class App3D {
       for (let i = 2; i < body.positions.length; i += 3) if (body.positions[i] < minZ) minZ = body.positions[i];
       const lift = (a) => { const p = new Float32Array(a.positions); for (let i = 2; i < p.length; i += 3) p[i] -= minZ; return { ...a, positions: p }; };
       const files3 = to3MF([
-        { name: 'body', positions: lift(body).positions, indices: body.indices, color: st.color },
-        { name: 'plate', positions: lift(plate).positions, indices: plate.indices, color: st.plateColor }
+        { name: 'body', positions: lift(body).positions, indices: body.indices, color: st.color, extruder: 1 },
+        { name: 'plate', positions: lift(plate).positions, indices: plate.indices, color: st.plateColor, extruder: 2 }
       ], base);
       this.setStatus('Writing 3MF…', 'busy');
       const zip3 = zipSync(files3, { level: 4 });

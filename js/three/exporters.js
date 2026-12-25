@@ -220,6 +220,8 @@ export function toPLYBinary(positions, indices, normals) {
  * @returns {Object<string, Uint8Array>}  { '[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model' }
  */
 export function to3MF(parts, title = 'VecTools') {
+  // slicers want shared vertices: weld triangle soups (e.g. ExtrudeGeometry) so every part is a closed mesh
+  parts = parts.map((p) => (p.indices && p.indices.length ? p : { ...p, ...weldSoup(p.positions) }));
   const enc = new TextEncoder();
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const fmt = (v) => {
@@ -258,5 +260,28 @@ export function to3MF(parts, title = 'VecTools') {
   const model = chunks.join('');
   const contentTypes = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n</Types>\n';
   const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n';
-  return { '[Content_Types].xml': enc.encode(contentTypes), '_rels/.rels': enc.encode(rels), '3D/3dmodel.model': enc.encode(model) };
+  // Per-part filament slots. Bambu Studio / OrcaSlicer read this file even when the 3MF was made by another app.
+  const cfg = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>\n', `  <object id="${asmId}">\n    <metadata key="name" value="${esc(title)}"/>\n    <metadata key="extruder" value="${parts[0].extruder || 1}"/>\n`];
+  parts.forEach((p, pi) => cfg.push(`    <part id="${2 + pi}" subtype="normal_part">\n      <metadata key="name" value="${esc(p.name)}"/>\n      <metadata key="extruder" value="${p.extruder || pi + 1}"/>\n    </part>\n`));
+  cfg.push('  </object>\n</config>\n');
+  return {
+    '[Content_Types].xml': enc.encode(contentTypes), '_rels/.rels': enc.encode(rels),
+    '3D/3dmodel.model': enc.encode(model), 'Metadata/model_settings.config': enc.encode(cfg.join(''))
+  };
+}
+
+/** Merge identical corners of a triangle soup (1e-4 grid, the precision written to the file). */
+function weldSoup(pos) {
+  const map = new Map(), out = [], idx = [];
+  for (let i = 0; i < pos.length; i += 9) {
+    const t = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      const o = i + c * 3, key = `${Math.round(pos[o] * 1e4)},${Math.round(pos[o + 1] * 1e4)},${Math.round(pos[o + 2] * 1e4)}`;
+      let v = map.get(key);
+      if (v === undefined) { v = out.length / 3; map.set(key, v); out.push(pos[o], pos[o + 1], pos[o + 2]); }
+      t[c] = v;
+    }
+    if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) idx.push(t[0], t[1], t[2]);
+  }
+  return { positions: new Float32Array(out), indices: new Uint32Array(idx) };
 }

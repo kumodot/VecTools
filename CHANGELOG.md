@@ -1,5 +1,9 @@
 # VecTools changelog
 
+## 0.8.5 (2026-12-25)
+- Print 3MF: the parts come with their filament slot set (body = 1, plate = 2) through `Metadata/model_settings.config`, and the plate mesh is welded (shared vertices). Bambu Studio still shows its notice for 3MF files made by other apps.
+- Strut brush: **Stroke smooth** slider, applied live to the strokes already drawn. The raw stroke is saved in the project.
+
 ## 0.8.4 (2026-09-27)
 - Render > **Backdrop**: a soft bluish gradient behind the scene, on by default, hideable with a checkbox like *Floor grid*. Makes a dark plate readable against the viewport. Automatically hidden behind an HDR background and in transparent PNG captures.
 
